@@ -1,0 +1,229 @@
+create database Drivenow;
+use Drivenow;
+
+create table Categoria(
+
+    id_categoria int IDENTITY(1,1) primary key,
+    nome_categoria varchar(100) not null,
+    descricao text,
+    data_cadastro datetime default current_timestamp,
+    login_cadastro varchar(50)
+); 
+
+create table funcionario(
+    id_funcionario int IDENTITY(1,1) primary key,
+    nome varchar(100) not null,
+    matricula varchar(50) unique not null,
+    cargo varchar(50),
+    email varchar(100),
+    data_admissao date,
+    data_cadastro datetime default current_timestamp,
+    login_cadastreo varchar(50),
+	status varchar(20) default 'Ativo'
+);
+
+
+create table cliente(
+    id_cliente int IDENTITY(1,1) primary key,
+    nome varchar(100) not null,
+    cpf varchar(14) unique not null,
+    cnh varchar(20) unique not null,
+    email varchar(100),
+    telefone varchar(20),
+    data_cadastro datetime default current_timestamp,
+    login_cadastro varchar(50),
+	acao varchar(50)
+);
+
+
+create table veiculo (
+    id_veiculo int identity(1,1) primary key,
+    placa varchar(10) unique NOT NULL,
+    marca varchar(50) NOT NULL,
+    modelo varchar(50) NOT NULL,
+    status_veiculo varchar(20) default 'disponivel'
+        check (status_veiculo IN ('disponivel', 'alugado', 'manutencao')),
+    id_categoria int NOT NULL,
+    id_funcionario int,
+    data_cadastro datetime default CURRENT_TIMESTAMP,
+    login_cadastro varchar(50),
+    FOREIGN KEY (id_categoria) REFERENCES categoria(id_categoria)
+);
+
+
+create table locacao(
+    id_locacao int IDENTITY(1,1) primary key,
+    data_retirada datetime not null,
+    data_prevista datetime not null,
+    data_devolucao datetime,
+    valor_diaria decimal(10,2) not null,
+    valor_total decimal(10,2),
+    status_locacao varchar(20) default 'Ativa',
+    id_cliente int not null,
+    id_veiculo int not null,
+    id_funcionario int not null,
+    data_cadastro datetime default current_timestamp,
+    login_cadastro varchar(50),
+    foreign key (id_cliente) references cliente(id_cliente),
+    foreign key (id_veiculo) references veiculo(id_veiculo),
+    foreign key (id_funcionario) references funcionario(id_funcionario)
+);
+
+
+create table historico_funcionario (
+    id_historico int identity(1,1) primary key,
+	id_funcionario int not null,
+	data_demissao datetime,
+	status varchar(20) not null default 'Ativo'
+	foreign key (id_funcionario) references funcionario (id_funcionario)
+	);
+
+
+
+-- Criando consultas
+
+--listar todos os veículos
+
+select * from veiculo where status_veiculo = 'disponivel'
+
+-- montar todas as locações com o nome do cliente e veículo
+
+select L.id_locacao, C.nome as nome_cliente, V.marca, V.modelo, V.placa,
+L.data_retirada, L.data_prevista from LOCACAO L INNER JOIN CLIENTE C on 
+L.id_cliente = C.id_cliente INNER JOIN VEICULO V on L.id_veiculo = V.id_veiculo; 
+
+
+
+
+-- trigger  cliente
+
+create trigger teste_cliente
+on cliente
+after insert
+as
+begin
+     -- ação da trigger aqui
+	 print 'Cliente inserido com sucesso';
+
+end;
+go
+
+    -- insert de novo cliente
+   insert into cliente (nome, cpf, cnh, email, telefone, login_cadastro, data_cadastro)
+   values ('João Silva', '12345678900', '123456789', 'joao@email.com', '11999999999', GETDATE(), GETDATE())
+ go
+
+
+  SELECT *
+FROM cliente
+WHERE cpf = '12345678900';
+
+select * from cliente
+
+
+-- trigger update - cliente
+
+CREATE TRIGGER teste_update
+ON cliente
+AFTER UPDATE
+AS
+BEGIN
+    PRINT 'Cliente atualizado com sucesso';
+END;
+GO
+
+UPDATE cliente
+SET nome = 'João Alterado'
+WHERE id_cliente = 1;
+
+	
+select * from cliente
+
+--- fim cliente 
+
+
+-- trigger funcionário 
+
+CREATE TRIGGER teste_funcionario
+ON funcionario
+AFTER UPDATE
+AS
+BEGIN
+    PRINT 'Alteração feita com sucesso';
+
+    INSERT INTO historico_funcionario
+        (id_funcionario, data_demissao, status)
+    SELECT
+        i.id_funcionario,
+        GETDATE(),
+        'Demitido'
+    FROM inserted AS i
+    INNER JOIN deleted AS d
+        ON i.id_funcionario = d.id_funcionario
+    WHERE i.status = 'Demitido'
+      AND d.status <> 'Demitido';
+END;
+GO
+
+
+UPDATE historico_funcionario
+SET status = 'Demitido'
+WHERE id_funcionario = 1;
+
+
+SELECT *
+FROM historico_funcionario;
+
+
+SELECT *
+FROM funcionario;
+
+
+-- teste
+INSERT INTO funcionario
+    (nome, matricula, cargo, email, data_admissao, login_cadastreo, status)
+VALUES
+    ('João Silva', 'MAT001', 'Analista', 'joao@email.com', '2026-01-10', 'admin', 'Ativo');
+GO
+
+-- fim
+
+
+-- backup do banco de dados para uma pasta
+BACKUP DATABASE Drivenow
+TO DISK = 'C:\backup.sql\Drivenow.bak'
+WITH INIT;
+GO
+
+
+
+
+CREATE TRIGGER backup_automatico
+ON funcionario
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    EXEC master.dbo.xp_cmdshell
+    'sqlcmd -S localhost -E -Q "BACKUP DATABASE Drivenow TO DISK = ''C:\backup.sql\Drivenow.bak'' WITH INIT"';
+
+    PRINT 'Backup realizado com sucesso!';
+END;
+GO
+
+SELECT name
+FROM sys.triggers
+WHERE name = 'backup_automatico';
+
+
+USE Drivenow;
+GO
+
+INSERT INTO funcionario
+    (nome, matricula, cargo, email, data_admissao, login_cadastreo, status)
+VALUES
+    ('Teste Backup', 'TEST001', 'Analista', 'teste@email.com',
+     '2026-08-31', 'admin', 'Ativo');
+GO
+-- refzer
